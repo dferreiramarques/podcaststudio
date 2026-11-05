@@ -196,6 +196,15 @@ input[type=range]:focus-visible{outline-offset:6px}
 .p-input:hover{border-color:var(--p-field-hover)}
 .p-input:focus{border-color:var(--p-warn);box-shadow:inset 0 2px 5px rgba(0,0,0,.5),0 0 0 3px var(--p-highlight-bg)}
 .p-inputgroup{display:inline-flex;align-items:stretch}
+/* select: recessed field + engraved chevron */
+.p-select{position:relative;display:inline-flex;align-items:center;min-width:0;max-width:220px}
+.p-select>.pi{position:absolute;left:10px;font-size:12px;color:var(--p-text-muted);pointer-events:none}
+.p-select select{-webkit-appearance:none;appearance:none;width:100%;min-width:0;cursor:pointer;
+  font-size:12px;padding:7px 26px 7px 30px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.p-select select option{background:var(--p-content);color:var(--p-text)}
+.p-select select:disabled{opacity:.5;cursor:default}
+.p-select::after{content:'';position:absolute;right:11px;top:50%;margin-top:-2px;pointer-events:none;
+  border:4px solid transparent;border-top:5px solid var(--p-text-muted);border-bottom:0}
 .p-inputgroup .p-input{width:76px;border-radius:var(--p-radius-md) 0 0 var(--p-radius-md);font-family:var(--p-mono);font-size:13px;text-align:right;padding:6px 10px}
 .p-inputgroup-addon{display:flex;align-items:center;padding:0 10px;font-size:12px;color:var(--p-text-muted);
   background:linear-gradient(180deg,color-mix(in srgb,var(--p-content-hover) 88%,#fff 12%),var(--p-content-hover) 60%,color-mix(in srgb,var(--p-content) 88%,#000 12%));
@@ -275,7 +284,7 @@ input[type=range]:focus-visible{outline-offset:6px}
 
 /* ── TRANSPORT — bakelite control knobs ── */
 .transport{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;padding:14px 20px}
-.tp-left{display:flex;gap:8px;justify-self:start}
+.tp-left{display:flex;align-items:center;gap:8px;justify-self:start;min-width:0;flex-wrap:wrap}
 .tp-center{display:flex;align-items:center;gap:14px}
 .tp-right{display:flex;gap:4px;justify-self:end}
 .tp-btn{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;cursor:pointer;flex-shrink:0;
@@ -497,6 +506,12 @@ input[type=range]:focus-visible{outline-offset:6px}
       </label>
       <label class="p-toggle" data-i18n-title="count_t" title="Countdown antes de gravar">
         <input type="checkbox" id="cntCk" checked><span><i class="pi pi-stopwatch"></i>3·2·1</span>
+      </label>
+      <label class="p-select" data-i18n-title="mic_t" title="Dispositivo de entrada">
+        <i class="pi pi-microphone"></i>
+        <select class="p-input" id="micSel" onchange="onMicChange()" data-i18n-aria="mic_t" aria-label="Dispositivo de entrada">
+          <option value="" data-i18n="mic_default">Microfone predefinido</option>
+        </select>
       </label>
     </div>
     <div class="tp-center">
@@ -737,6 +752,7 @@ pt:{
   clear_all_t:'Limpar todo o projeto?',clear_all_m:'O áudio e todos os edits serão perdidos.',clear_ok:'Limpar',
   loading:'A carregar...',loading_proj:'A carregar projeto...',proj_open:'✓ Projeto aberto',
   bad_format:'❌ Formato não suportado',pcast_v:'Versão .pcast incompatível (requer PCAST007)',
+  mic_t:'Dispositivo de entrada',mic_default:'Microfone predefinido',mic_n:'Microfone {0}',
   no_mic:'❌ Sem acesso ao microfone',rec_done:'✓ Gravação — {0}',rec_err:'❌ Erro na gravação',
   del_ok:'✂️ Eliminado — {0} restantes',undone:'↩ Desfeito: {0}',
   saved_ok:'✓ Guardado — {0}',restoring:'A restaurar...',restored:'✓ Sessão restaurada',
@@ -786,6 +802,7 @@ en:{
   clear_all_t:'Clear the entire project?',clear_all_m:'Audio and all edits will be lost.',clear_ok:'Clear',
   loading:'Loading...',loading_proj:'Loading project...',proj_open:'✓ Project opened',
   bad_format:'❌ Unsupported format',pcast_v:'Incompatible .pcast version (needs PCAST007)',
+  mic_t:'Input device',mic_default:'Default microphone',mic_n:'Microphone {0}',
   no_mic:'❌ No microphone access',rec_done:'✓ Recording — {0}',rec_err:'❌ Recording error',
   del_ok:'✂️ Deleted — {0} remaining',undone:'↩ Undone: {0}',
   saved_ok:'✓ Saved — {0}',restoring:'Restoring...',restored:'✓ Session restored',
@@ -821,6 +838,7 @@ function applyLang(l){
   document.querySelectorAll('[data-i18n-title]').forEach(e=>{e.title=t(e.dataset.i18nTitle);});
   document.querySelectorAll('[data-i18n-aria]').forEach(e=>{e.setAttribute('aria-label',t(e.dataset.i18nAria));});
   if($('langLbl'))$('langLbl').textContent=l==='pt'?'EN':'PT';
+  refreshMics();
   const ib=$('btnInstall');
   if(ib&&/iphone|ipad|ipod/i.test(navigator.userAgent)&&ib.style.display!=='none')ib.title=t('ios_hint');
   updateUndoStrip();updateUI();
@@ -1577,10 +1595,38 @@ function cancelCountdown(){
   $('cntOverlay').classList.remove('v');
   appState=origBuffer?'ready':'idle';updateUI();
 }
+// ── INPUT DEVICE ─────────────────────────────────────────────────
+let micPref=(()=>{try{return localStorage.getItem('ps-mic')||'';}catch{return '';}})();
+async function refreshMics(){
+  const sel=$('micSel');
+  if(!sel||!navigator.mediaDevices?.enumerateDevices)return;
+  let devs=[];
+  try{devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput');}catch{}
+  sel.innerHTML='';
+  const add=(v,txt)=>{const o=document.createElement('option');o.value=v;o.textContent=txt;sel.appendChild(o);};
+  add('',t('mic_default'));
+  // 'default'/'communications' are Chrome aliases of real devices — covered by the default entry
+  devs.filter(d=>d.deviceId&&d.deviceId!=='default'&&d.deviceId!=='communications')
+      .forEach((d,i)=>add(d.deviceId,d.label||t('mic_n',i+1)));
+  sel.value=[...sel.options].some(o=>o.value===micPref)?micPref:'';
+  sel.title=sel.options[sel.selectedIndex]?.textContent||'';
+}
+function onMicChange(){
+  const sel=$('micSel');micPref=sel.value;
+  try{localStorage.setItem('ps-mic',micPref);}catch{}
+  sel.title=sel.options[sel.selectedIndex]?.textContent||'';
+}
+navigator.mediaDevices?.addEventListener?.('devicechange',refreshMics);
+
 async function startRecording(){
   ensureCtx();
-  try{recStream=await navigator.mediaDevices.getUserMedia({audio:true});}
+  const micId=$('micSel')?.value||'';
+  try{
+    try{recStream=await navigator.mediaDevices.getUserMedia({audio:micId?{deviceId:{exact:micId}}:true});}
+    catch(e){if(micId&&e&&e.name==='OverconstrainedError')recStream=await navigator.mediaDevices.getUserMedia({audio:true});else throw e;}
+  }
   catch{toast(t('no_mic'));appState=origBuffer?'ready':'idle';updateUI();return;}
+  refreshMics(); // labels become available once permission is granted
   const mic=audioCtx.createMediaStreamSource(recStream);
   anaNode=audioCtx.createAnalyser();anaNode.fftSize=2048;mic.connect(anaNode);
   recChunks=[];
@@ -1822,6 +1868,7 @@ function updateUI(){
   else if(cnt){$('recIco').innerHTML='<svg viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8\"/></svg>';if($('recLbl'))$('recLbl').textContent=' '+t('cancel_cnt');$('btnRec').className='tp-btn tp-cancel';$('btnRec').title=t('cancel_cnt');}
   else{$('recIco').innerHTML='<svg viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8\"/></svg>';if($('recLbl'))$('recLbl').textContent=' '+t('play');$('btnRec').className='tp-btn tp-rec';$('btnRec').title=t('play');}
   $('btnRec').disabled=play||bld;
+  if($('micSel'))$('micSel').disabled=rec||cnt;
 
   // Play/Pause
   $('ppIco').innerHTML=play?'<svg viewBox=\"0 0 24 24\"><path d=\"M6 19h4V5H6zm8-14v14h4V5z\"/></svg>':'<svg viewBox=\"0 0 24 24\"><path d=\"M8 5v14l11-7z\"/></svg>';
