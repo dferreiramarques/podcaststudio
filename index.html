@@ -101,7 +101,7 @@ canvas{display:block}
 .vsep{width:1px;height:24px;flex-shrink:0;margin:0 4px;
   background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--p-border) 70%,#000 30%) 30% 70%,transparent)}
 
-/* ── VU METERS — twin moving-coil meters ── */
+/* ── VU METER — moving-coil meter (input while recording, output while playing) ── */
 .vu{display:flex;align-items:flex-end;gap:6px;flex-shrink:0}
 .vu-m{position:relative;width:44px;height:24px;border-radius:44px 44px 0 0;overflow:hidden;
   border:2px solid #35301f;border-bottom:0;
@@ -448,8 +448,7 @@ input[type=range]:focus-visible{outline-offset:6px}
       <i class="pi pi-globe"></i><span class="lang-label" id="langLbl">EN</span>
     </button>
     <div class="vu" title="Nível (VU)" aria-hidden="true">
-      <div class="vu-m"><i id="vuL"></i></div>
-      <div class="vu-m"><i id="vuR"></i></div>
+      <div class="vu-m"><i id="vuN"></i></div>
     </div>
     <button class="p-btn p-btn-outlined" id="btnInstall" style="display:none" title="Instalar como app — edição offline">
       <i class="pi pi-download"></i><span class="lbl">Instalar</span>
@@ -1178,9 +1177,9 @@ function toggleTheme(){
   applyTheme(t);
 }
 
-// ── VU METERS (topbar, driven by playback/recording analysers) ────
-const vuLel=$('vuL'),vuRel=$('vuR');
-let vuAL=null,vuAR=null,vuSmL=0,vuSmR=0;
+// ── VU METER (topbar: mic input while recording, output while playing) ────
+const vuEl=$('vuN');
+let vuA=null,vuSm=0;
 const vuBufs=new WeakMap();
 function vuLevel(a){
   if(!a)return 0;
@@ -1190,13 +1189,11 @@ function vuLevel(a){
   let s=0;for(let i=0;i<b.length;i++)s+=b[i]*b[i];
   return Math.min(1,Math.sqrt(s/b.length)*3.4);
 }
-function vuApply(l,r){
-  vuSmL+=(l-vuSmL)*.4;vuSmR+=(r-vuSmR)*.4;
-  const d=v=>((-42+v*84).toFixed(1)+'deg');
-  if(vuLel)vuLel.style.transform=`rotate(${d(vuSmL)})`;
-  if(vuRel)vuRel.style.transform=`rotate(${d(vuSmR)})`;
+function vuApply(v){
+  vuSm+=(v-vuSm)*.4;
+  if(vuEl)vuEl.style.transform=`rotate(${(-42+vuSm*84).toFixed(1)}deg)`;
 }
-function vuRest(){vuSmL=0;vuSmR=0;vuApply(0,0);}
+function vuRest(){vuSm=0;vuApply(0);}
 
 // Range inputs paint their filled track via --fill
 function syncRange(r){r.style.setProperty('--fill',((r.value-r.min)/(r.max-r.min)*100)+'%');}
@@ -1391,7 +1388,7 @@ function drawRecording(){
     cx.beginPath();const sw=W/buf.length;
     for(let i=0;i<buf.length;i++){const y=(buf[i]/128)*H/2;i===0?cx.moveTo(0,y):cx.lineTo(i*sw,y);}
     cx.stroke();cx.restore();
-    const lv=vuLevel(anaNode);vuApply(lv,lv);
+    vuApply(vuLevel(anaNode));
   }
   const t=(Date.now()-recStart)/1000,a=.55+.45*Math.sin(t*5.5);
   cx.save();cx.shadowColor=A(PAL.sel,a);cx.shadowBlur=16;
@@ -1421,16 +1418,8 @@ function schedulePlayback(startV,endV){
 
   playGain=audioCtx.createGain();
   playGain.connect(audioCtx.destination);
-  // VU feed: split L/R into analysers (mono sources drive both needles)
-  try{
-    const sp=audioCtx.createChannelSplitter(2);
-    playGain.connect(sp);
-    vuAL=audioCtx.createAnalyser();vuAL.fftSize=512;vuAL.smoothingTimeConstant=.6;
-    vuAR=audioCtx.createAnalyser();vuAR.fftSize=512;vuAR.smoothingTimeConstant=.6;
-    const mono=origBuffer&&origBuffer.numberOfChannels<2;
-    sp.connect(vuAL,0);
-    sp.connect(vuAR,mono?0:1);
-  }catch{}
+  // VU feed (analyser downmixes to mono)
+  vuA=audioCtx.createAnalyser();vuA.fftSize=512;playGain.connect(vuA);
   const gn=playGain.gain,now=audioCtx.currentTime;
   gn.setValueAtTime(fiOn?0:1,now);
   if(fiOn&&fiDur>0)gn.linearRampToValueAtTime(1,now+Math.min(fiDur,totalLen));
@@ -1501,7 +1490,7 @@ function playbackLoop(){
   const curV=Math.min(playVOff+elapsed,playEndV);
   if(!isFullView())autoScrollToPlayhead(curV);
   draw();
-  vuApply(vuLevel(vuAL),vuLevel(vuAR));
+  vuApply(vuLevel(vuA));
   if(playVOff+elapsed>=playEndV-0.05){
     const shouldLoop=selLoopActive||$('loopCk').checked;
     if(shouldLoop&&origBuffer){
