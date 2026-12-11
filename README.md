@@ -29,3 +29,7 @@ node server.js
 
 ## Créditos
 David Marques · MIT License · Vibe coded with claude.ai
+
+## Privacidade
+
+Nada do que crias é enviado para servidores: os dados ficam no teu browser. Política de privacidade: <https://podcaststudio.monco.io/privacy.html>
