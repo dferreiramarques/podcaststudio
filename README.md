@@ -12,8 +12,10 @@ Editor de podcasts não-destrutivo
 
 ```bash
 node server.js
-# Abre http://localhost:3000
+# Abre http://localhost:3000 (página do produto) ou http://localhost:3000/app/ (editor)
 ```
+
+Estrutura: `index.html` é a página do produto; o editor está em `app/index.html`.
 
 ## Features
 - Gravação com countdown configurável

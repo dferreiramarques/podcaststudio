@@ -1,6 +1,6 @@
-const CACHE = 'podcaststudio-v6';
+const CACHE = 'podcaststudio-v7';
 const CDN_CACHE = 'podcaststudio-cdn-v1';
-const PRECACHE = ['/', '/index.html', '/manifest.json', '/icon-192.svg', '/icon-512.svg', '/favicon.svg'];
+const PRECACHE = ['/', '/index.html', '/app/', '/app/index.html', '/manifest.json', '/icon-192.svg', '/icon-512.svg', '/favicon.svg'];
 // Cross-origin assets the app depends on offline: fonts, icons, MP3 encoder
 const CDN_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.jsdelivr.net', 'cdnjs.cloudflare.com'];
 
@@ -45,8 +45,8 @@ self.addEventListener('fetch', e => {
   // Same-origin GET requests
   // HTML entry points go network-first (with cache fallback) so users of the
   // installed app always receive new deploys; everything else is cache-first.
-  const isHTML = url.split('?')[0].endsWith('/index.html') ||
-                 new URL(url).pathname === '/';
+  const path = new URL(url).pathname;
+  const isHTML = path.endsWith('/index.html') || path === '/' || path === '/app/';
   e.respondWith(
     (async () => {
       const cached = await caches.match(e.request);
